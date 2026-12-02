@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v1.0.5';
+  const APP_VERSION = 'v1.0.6';
   const STORAGE_KEY = 'sim-monitor-v1';
   const TEMP_UNIT_KEY = 'sim-monitor-temperature-unit-v1';
   const rhythmOptions = ['Normal sinus rhythm', 'Sinus tachycardia', 'Sinus bradycardia', 'Atrial fibrillation', 'Atrial flutter', 'PVCs', 'Monomorphic ventricular tachycardia', 'Ventricular fibrillation', 'Asystole'];
@@ -26,6 +26,38 @@
   function loadPresets() { try { const value=JSON.parse(localStorage.getItem(STORAGE_KEY)); return Array.isArray(value) && value.length ? value : null; } catch { return null; } }
   function loadTemperatureUnit() { return localStorage.getItem(TEMP_UNIT_KEY)==='F' ? 'F' : 'C'; }
   function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(presets)); $('saveStatus').textContent='Saved in this browser'; }
+  function scenarioPayload() { return { format:'sim-monitor-scenario', version:1, appVersion:APP_VERSION, exportedAt:new Date().toISOString(), temperatureUnit, presets:currentPresets().map(copyPreset) }; }
+  function exportScenario() {
+    readEditor();
+    const blob = new Blob([JSON.stringify(scenarioPayload(), null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url;
+    link.download = `sim-monitor-scenario-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    $('saveStatus').textContent='Scenario exported. Share the JSON file with the other devices.';
+  }
+  function validImportedPreset(p) {
+    return p && typeof p === 'object' && typeof p.notes === 'string' && rhythmOptions.includes(p.rhythm)
+      && ['hr','spo2','sbp','dbp','etco2','rr','tempC','duration'].every(key => Number.isFinite(Number(p[key])))
+      && (p.transition === 'immediate' || p.transition === 'timed');
+  }
+  function importScenarioFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const payload = JSON.parse(reader.result);
+        if (payload?.format !== 'sim-monitor-scenario' || payload?.version !== 1 || !Array.isArray(payload.presets) || payload.presets.length < 1 || payload.presets.length > 10 || !payload.presets.every(validImportedPreset)) throw new Error('Invalid scenario');
+        presets = payload.presets.map(p => normalizePreset({...p, hr:Number(p.hr), spo2:Number(p.spo2), sbp:Number(p.sbp), dbp:Number(p.dbp), etco2:Number(p.etco2), rr:Number(p.rr), tempC:Number(p.tempC), duration:Number(p.duration)}));
+        $('presetCount').value = String(presets.length);
+        if (payload.temperatureUnit === 'C' || payload.temperatureUnit === 'F') { temperatureUnit=payload.temperatureUnit; localStorage.setItem(TEMP_UNIT_KEY, temperatureUnit); }
+        makeEditor(); save(); $('saveStatus').textContent=`Imported ${presets.length} preset${presets.length===1?'':'s'} successfully.`;
+      } catch { $('saveStatus').textContent='Could not import that file. Choose a valid Sim Monitor scenario JSON file.'; }
+      $('importFile').value='';
+    };
+    reader.onerror = () => { $('saveStatus').textContent='Could not read the selected scenario file.'; $('importFile').value=''; };
+    reader.readAsText(file);
+  }
   function toDisplayTemp(tempC) { return temperatureUnit==='F' ? tempC*9/5+32 : tempC; }
   function toCelsius(value) { return temperatureUnit==='F' ? (value-32)*5/9 : value; }
   function tempUnitLabel() { return temperatureUnit==='F' ? '°F' : '°C'; }
@@ -107,6 +139,9 @@
   $('presetEditor').addEventListener('input',readEditor);
   $('presetEditor').addEventListener('change',readEditor);
   $('startButton').onclick=showMonitor;
+  $('exportButton').onclick=exportScenario;
+  $('importButton').onclick=()=>$('importFile').click();
+  $('importFile').onchange=e=>importScenarioFile(e.target.files[0]);
   $('clearButton').onclick=()=>{presets=Array.from({length:+$('presetCount').value},blankPreset);makeEditor();save();$('saveStatus').textContent='Presets cleared. Enter new values to start over.';};
   $('presetButtons').onclick=e=>{const b=e.target.closest('[data-preset]');if(b){selectPreset(+b.dataset.preset);wakeControls();}};
   $('muteButton').onclick=toggleMute; $('pauseButton').onclick=togglePause;
