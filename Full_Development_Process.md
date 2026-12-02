@@ -369,6 +369,51 @@ The original handoff was updated with a dated change log documenting the interfa
 
 The reference-guided pleth was checked for repeated sharp upstrokes, rounded peaks, small post-peak shoulders, and smooth decay during normal sinus rhythm. The existing transition, A-fib, PVC, VT, VF, and asystole behavior remains in scope for follow-up browser testing.
 
+### **Prompt 33 – Mobile interaction, landscape monitor, and iteration indicator**
+
+**The preset numbers behaved inconsistently on iPad. Add stabilization, require landscape for the running monitor, and show the current iteration number.**
+
+### Implementation
+
+- Restricted preset and control hover effects to mouse/trackpad devices so iPad touch taps do not retain hover styling.
+- Added touch-friendly button behavior and removed the iOS tap-highlight flash.
+- Added a blocking portrait-orientation prompt for touch devices while the live monitor is running.
+- Kept the setup screen available in portrait and preserved number-only preset buttons for student-facing simulations.
+- Added the discreet `v1.0.3` identifier to the monitor header.
+- Updated the handoff documentation with the current behavior and verification notes.
+
+### Verification
+
+Static JavaScript checks passed. Chromium smoke tests passed for desktop, iPad landscape, and iPad portrait, including startup, preset selection, orientation gating, Reset, and no page errors.
+
+### **Prompt 34 – Temperature units and state-entry safeguards**
+
+**Offer Celsius or Fahrenheit for patient temperature, preserve the previously identified polish options, and allow setup states to wrap onto additional lines.**
+
+### Implementation
+
+- Added patient temperature to every state, with Celsius as the default unit.
+- Added a scenario-wide °C/°F selector; values are stored internally in Celsius and converted for setup and monitor display.
+- Added temperature to the live monitor as a secondary value beneath ETCO₂.
+- Added start-time validation so blank or out-of-range vital values cannot launch a scenario.
+- Preserved edited states when temporarily reducing and then increasing the number of states.
+- Improved PVC pulse behavior so premature beats can produce a very weak peripheral pulse instead of a full pleth peak.
+- Expanded the setup grid and mobile wrapping to accommodate the additional temperature field.
+
+### Verification
+
+JavaScript syntax, temperature conversion, state-count preservation, invalid-entry blocking, desktop layout, and mobile wrapping were verified with browser smoke tests.
+
+### Version
+
+The previous revision was identified as `v1.0.4` on both the setup screen and the student-facing monitor.
+
+### **Prompt 35 – Allow zero diastolic blood pressure**
+
+**A simulation requires a Diastolic BP of zero.**
+
+The Diastolic BP field now accepts values from `0` through `180`, while remaining required and validated. MAP continues to calculate automatically from the entered systolic and diastolic values. This revision is identified as `v1.0.5`.
+
 ---
 
 ## Current Project Outcome
@@ -393,4 +438,24 @@ The project evolved from an initial monitor concept into a local browser-based s
 - Student monitor with no rhythm names or scenario descriptions.
 - Desktop and mobile viewport testing.
 
-The current implementation remains intentionally simple. Future possibilities include PEA with a separate pulse-status setting, heart blocks, paced rhythms, alarms, signal-loss states, manual overrides, scenario import/export, stage history, and separate operator/student windows.
+The current implementation remains intentionally simple. Future possibilities include PEA with a separate pulse-status setting, heart blocks, paced rhythms, alarms, signal-loss states, manual overrides, stage history, and separate operator/student windows.
+
+### **Prompt 36 – Duplicate scenarios across multiple devices**
+
+**The same eight preset states need to be loaded onto six iPads and potentially several computers. What is the easiest way to reuse the same vital presets?**
+
+### Decision and implementation
+
+Because browser `localStorage` is isolated to each device, the app now supports a
+portable JSON scenario file:
+
+- Configure the scenario once.
+- Use `Export scenario` to download it.
+- Distribute the JSON file to the other devices.
+- Use `Import scenario` on each device.
+
+The imported file replaces the receiving setup after validation and is then saved
+to that device's local browser storage. This provides repeatable scenario loading
+without requiring a server or account system. It does not provide live syncing
+between devices; future work could add that if simultaneous remote control is
+needed.
