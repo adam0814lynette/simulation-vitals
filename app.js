@@ -1,6 +1,7 @@
 (() => {
   'use strict';
-  const APP_VERSION = 'v1.0.6';
+  const APP_VERSION = 'v1.0.7';
+  const WAVE_SAMPLE_RATE = 240;
   const STORAGE_KEY = 'sim-monitor-v1';
   const TEMP_UNIT_KEY = 'sim-monitor-temperature-unit-v1';
   const rhythmOptions = ['Normal sinus rhythm', 'Sinus tachycardia', 'Sinus bradycardia', 'Atrial fibrillation', 'Atrial flutter', 'PVCs', 'Monomorphic ventricular tachycardia', 'Ventricular fibrillation', 'Asystole'];
@@ -96,7 +97,7 @@
   function updateTransition(now) { if(!transition?.active) return; const t=Math.min(1,(now-transition.start)/transition.duration); Object.keys(state).forEach(k=>state[k]=lerp(transition.from[k],transition.to[k],t)); if(t>=1) transition=null; }
   function gaussian(x, center, width) { const d=(x-center)/width; return Math.exp(-d*d*2); }
   function phaseAt(t, period) { return ((t%period)+period)%period/period; }
-  function sinusEcg(phase) { return gaussian(phase,.18,.04)*.16 - gaussian(phase,.285,.018)*.16 + gaussian(phase,.30,.017)*1.0 - gaussian(phase,.335,.022)*.28 + gaussian(phase,.52,.095)*.3; }
+  function sinusEcg(phase) { return gaussian(phase,.18,.04)*.16 - gaussian(phase,.285,.024)*.16 + gaussian(phase,.30,.026)*1.0 - gaussian(phase,.335,.028)*.28 + gaussian(phase,.52,.095)*.3; }
   function afibEcg(phase,t) { return Math.sin(t*31)*.025 + Math.sin(t*47)*.018 + gaussian(phase,.30,.017)*1.0 - gaussian(phase,.335,.022)*.28 + gaussian(phase,.52,.095)*.25; }
   function flutterEcg(phase,t) { const saw=((t*5.2)%1+1)%1; return (saw<.82?saw*.055:(1-saw)*.055) + gaussian(phase,.30,.017)*1.0 - gaussian(phase,.335,.022)*.28 + gaussian(phase,.52,.095)*.25; }
   function pvcEcg(phase) { return -gaussian(phase,.24,.045)*.35 + gaussian(phase,.34,.05)*.78 - gaussian(phase,.47,.055)*.42 + gaussian(phase,.68,.11)*.18; }
@@ -124,7 +125,7 @@
   }
   function peripheralPlethAt(t,rhythm) { if(isNoPulseRhythm(rhythm))return 0; const pulseDelay=.16, pulseTime=t-pulseDelay, basePeriod=60/Math.max(20,state.hr), phase=rhythm==='Atrial fibrillation'?afibPulsePhase(pulseTime):phaseAt(pulseTime,basePeriod); let amplitude=.72; if(rhythm==='PVCs'&&Math.floor(pulseTime/Math.max(.01,basePeriod))%3===2)amplitude=.08; if(rhythm==='Monomorphic ventricular tachycardia')amplitude=.48; return plethShape(phase)*amplitude; }
   function sampleWaves(t) { const rhythm=presets[activePreset]?.rhythm||rhythmOptions[0], basePeriod=60/Math.max(20,state.hr), p=phaseAt(t,basePeriod), ecg=rhythmEcgAt(t,p,rhythm), pulse=peripheralPlethAt(t,rhythm); const rp=phaseAt(t,60/Math.max(4,state.rr)); return {ecg,pleth:pulse,arterial:pulse,capno:rp<.12?rp/.12*.82:rp<.58?.82:rp<.7?.82*(1-(rp-.58)/.12):0}; }
-  function addWaveSamples() { const interval=1/120; while(sampleClock<=simTime){ waveHistory.push({t:sampleClock,...sampleWaves(sampleClock)}); sampleClock+=interval; } const cutoff=simTime-16; while(waveHistory.length && waveHistory[0].t<cutoff) waveHistory.shift(); }
+  function addWaveSamples() { const interval=1/WAVE_SAMPLE_RATE; while(sampleClock<=simTime){ waveHistory.push({t:sampleClock,...sampleWaves(sampleClock)}); sampleClock+=interval; } const cutoff=simTime-16; while(waveHistory.length && waveHistory[0].t<cutoff) waveHistory.shift(); }
   function drawTrace(canvas, kind) { const ctx=canvas.getContext('2d'), w=canvas.clientWidth, h=canvas.clientHeight; if(!w||!h)return; const speed=kind==='capno'?70:95, start=simTime-w/speed; ctx.clearRect(0,0,w,h); ctx.strokeStyle='rgba(130,165,158,.11)';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<w;x+=64){ctx.moveTo(x,0);ctx.lineTo(x,h);}for(let y=0;y<h;y+=32){ctx.moveTo(0,y);ctx.lineTo(w,y);}ctx.stroke();ctx.strokeStyle=kind==='ecg'?'#4bea91':kind==='pleth'?'#eadb54':kind==='arterial'?'#ff796e':'#edf3f0'; ctx.lineWidth=1.8; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.shadowBlur=kind==='ecg'?4:2;ctx.shadowColor=ctx.strokeStyle;ctx.beginPath(); let started=false; for(const sample of waveHistory){ if(sample.t<start)continue; const x=(sample.t-start)*speed, y=h/2-sample[kind]*h*.38; if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y); } if(started)ctx.stroke();ctx.shadowBlur=0; }
   function nextBeat(now) { const rhythm=presets[activePreset]?.rhythm||rhythmOptions[0]; if(rhythm==='Ventricular fibrillation'||rhythm==='Asystole')return; if(rhythm==='Atrial fibrillation'){ ensureAfibSchedule(); while(afibAudioIndex<afibSchedule.length && simTime>=afibSchedule[afibAudioIndex]){if(!muted)beep();afibAudioIndex++;} return; } const base=60/Math.max(20,state.hr); if(!beat || now>=beat.next){ const count=beat?.count||0; beat={next:now+base*1000,count:count+1}; if(!muted) beep(rhythm==='PVCs'&&count%3===2?'pvc':rhythm==='Monomorphic ventricular tachycardia'?'vt':'normal'); } }
   function beep(kind='normal'){ try{ audioContext ||= new (window.AudioContext||window.webkitAudioContext)(); if(audioContext.state==='suspended')audioContext.resume(); const o=audioContext.createOscillator(),g=audioContext.createGain();o.frequency.value=kind==='pvc'?620:kind==='vt'?560:760;o.type='sine';g.gain.setValueAtTime(.0001,audioContext.currentTime);g.gain.exponentialRampToValueAtTime(.045,audioContext.currentTime+.005);g.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.075);o.connect(g).connect(audioContext.destination);o.start();o.stop(audioContext.currentTime+.08);}catch{} }
