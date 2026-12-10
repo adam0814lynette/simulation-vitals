@@ -1,0 +1,10 @@
+{
+  "name": "Simulated Patient Monitor",
+  "short_name": "Sim Monitor",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#091012",
+  "theme_color": "#091012",
+  "description": "Offline-ready simulated patient monitor for healthcare training.",
+  "icons": []
+}

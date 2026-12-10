@@ -4,14 +4,40 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Simulated Patient Monitor</title>
+  <meta name="theme-color" content="#091012">
+  <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main id="setupView" class="view setup-view">
     <section class="setup-card">
-      <div class="eyebrow"><span>SIMULATION CONTROL</span><span id="setupVersion" class="setup-version"></span></div>
-      <h1>Patient Monitor Setup</h1>
-      <p class="intro">Configure numbered stages for your simulation. Notes and stage details stay on this screen.</p>
+      <div class="eyebrow"><span>SIMULATION CONTROL · TECHNICIAN MODE</span><span id="setupVersion" class="setup-version"></span></div>
+      <h1>Scenario Library</h1>
+      <p class="intro">Prepare, verify, and lock scenarios before handing the device to an operator.</p>
+      <div class="scenario-toolbar">
+        <label for="scenarioSelect">Scenario</label>
+        <select id="scenarioSelect" aria-label="Scenario library"></select>
+        <button id="newScenarioButton" class="button secondary" type="button">New</button>
+        <button id="duplicateScenarioButton" class="button secondary" type="button">Duplicate</button>
+        <button id="deleteScenarioButton" class="button danger" type="button">Delete</button>
+        <span id="lockStatus" class="lock-status"></span>
+      </div>
+      <div class="scenario-meta">
+        <label>Scenario name<input id="scenarioName" maxlength="80" placeholder="e.g. Sepsis progression"></label>
+        <label>Description<textarea id="scenarioDescription" maxlength="240" placeholder="Short training description"></textarea></label>
+        <label>Author<input id="scenarioAuthor" maxlength="80"></label>
+        <label>Course / identifier<input id="scenarioCourse" maxlength="80" placeholder="Avoid confidential patient information"></label>
+      </div>
+      <section class="alarm-settings" aria-labelledby="alarmSettingsTitle">
+        <div class="alarm-settings-heading"><div><h2 id="alarmSettingsTitle">Alarm settings</h2><p>Thresholds apply to every stage in this scenario.</p></div><label class="check-label"><input id="alarmEnabled" type="checkbox" checked> Alarms enabled</label></div>
+        <div class="alarm-grid">
+          <label>HR low<input id="alarmHrLow" type="number" min="0" max="300"></label><label>HR high<input id="alarmHrHigh" type="number" min="0" max="300"></label>
+          <label>SpO₂ low<input id="alarmSpo2Low" type="number" min="0" max="100"></label><label>SBP low<input id="alarmSbpLow" type="number" min="0" max="300"></label>
+          <label>MAP low<input id="alarmMapLow" type="number" min="0" max="300"></label><label>RR low<input id="alarmRrLow" type="number" min="0" max="100"></label><label>RR high<input id="alarmRrHigh" type="number" min="0" max="100"></label>
+          <label>ETCO₂ low<input id="alarmEtco2Low" type="number" min="0" max="30" step="0.1"></label><label>ETCO₂ high<input id="alarmEtco2High" type="number" min="0" max="30" step="0.1"></label>
+          <label>Temp low<input id="alarmTempLow" type="number" min="0" max="50" step="0.1"></label><label>Temp high<input id="alarmTempHigh" type="number" min="0" max="50" step="0.1"></label>
+        </div>
+      </section>
       <div class="setup-toolbar">
         <label for="presetCount">Number of states</label>
         <select id="presetCount" aria-label="Number of states">
@@ -27,12 +53,14 @@
       </div>
       <div id="presetEditor" class="preset-editor" aria-label="Simulation state editor"></div>
       <div class="setup-actions">
-        <button id="startButton" class="button primary">Start simulation</button>
+        <button id="startButton" class="button primary">Start live simulation</button>
+        <button id="lockButton" class="button secondary" type="button">Lock for simulation</button>
         <button id="exportButton" class="button secondary" type="button">Export scenario</button>
         <button id="importButton" class="button secondary" type="button">Import scenario</button>
         <input id="importFile" type="file" accept="application/json,.json" hidden>
         <button id="clearButton" class="button danger">Clear all presets</button>
       </div>
+      <div class="pin-row"><label for="pinInput">Technician PIN</label><input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Set or enter PIN"><button id="unlockButton" class="button secondary" type="button">Unlock editing</button></div>
       <p id="saveStatus" class="save-status" role="status"></p>
     </section>
   </main>
@@ -44,26 +72,31 @@
       <p>Please turn your device sideways to view the simulation monitor.</p>
     </div>
     <header class="monitor-header">
-      <div><span class="monitor-brand">SIM MONITOR</span><span id="monitorVersion" class="monitor-version"></span><span class="monitor-subtitle">SIMULATION ONLY</span></div>
+      <div><span class="monitor-brand">SIM MONITOR</span><span id="monitorVersion" class="monitor-version"></span><span id="monitorScenario" class="monitor-subtitle">SIMULATION ONLY</span></div>
       <div id="clock" class="clock">00:00</div>
     </header>
+    <div id="alarmBanner" class="alarm-banner hidden" role="alert"><span id="alarmBannerText">ALARM</span><button id="alarmSilenceButton" class="alarm-silence">Silence alarms</button></div>
     <section class="vitals-grid" aria-label="Patient vital signs">
-      <article class="vital-card hr-card"><div class="vital-label">ECG <span>HR</span></div><div class="vital-value"><span id="hrValue">--</span><small>bpm</small></div></article>
+      <article id="hrPanel" class="vital-card hr-card"><div class="vital-label">ECG <span>HR</span></div><div class="vital-value"><span id="hrValue">--</span><small>bpm</small></div></article>
       <article class="trace-card"><canvas id="ecgCanvas" aria-label="ECG waveform"></canvas></article>
-      <article class="vital-card spo2-card"><div class="vital-label">SpO₂</div><div class="vital-value"><span id="spo2Value">--</span><small>%</small></div><div class="vital-caption">PLETH</div></article>
+      <article id="spo2Panel" class="vital-card spo2-card"><div class="vital-label">SpO₂</div><div class="vital-value"><span id="spo2Value">--</span><small>%</small></div><div class="vital-caption">PLETH</div></article>
       <article class="trace-card"><canvas id="plethCanvas" aria-label="Pulse oximetry waveform"></canvas></article>
-      <article class="vital-card bp-card"><div class="vital-label">NIBP</div><div class="bp-value"><span id="sbpValue">---</span>/<span id="dbpValue">---</span></div><div class="map-value">MAP <span id="mapValue">---</span></div></article>
-      <article class="vital-card co2-card"><div class="vital-label">RESPIRATORY RATE</div><div class="vital-value rr-primary"><span id="rrValue">--</span><small>/min</small></div><div class="etco2-secondary">ETCO₂ <span id="etco2Value">--</span> kPa</div><div class="temp-secondary">TEMP <span id="tempValue">--</span> <span id="tempUnitLabel">°C</span></div></article>
+      <article id="bpPanel" class="vital-card bp-card"><div class="vital-label">NIBP</div><div class="bp-value"><span id="sbpValue">---</span>/<span id="dbpValue">---</span></div><div class="map-value">MAP <span id="mapValue">---</span></div></article>
+      <article id="respPanel" class="vital-card co2-card"><div class="vital-label">RESPIRATORY RATE</div><div class="vital-value rr-primary"><span id="rrValue">--</span><small>/min</small></div><div class="etco2-secondary">ETCO₂ <span id="etco2Value">--</span> kPa</div><div class="temp-secondary">TEMP <span id="tempValue">--</span> <span id="tempUnitLabel">°C</span></div></article>
     </section>
     <footer class="monitor-controls">
       <div id="presetButtons" class="preset-buttons" aria-label="Simulation states"></div>
       <div class="control-buttons">
+        <button id="previousButton" class="monitor-button" title="Previous stage">Previous</button>
+        <button id="nextButton" class="monitor-button" title="Next stage">Next</button>
+        <button id="alarmSilenceButton2" class="monitor-button alarm-control" title="Silence alarm tones">Silence alarms</button>
         <button id="muteButton" class="monitor-button" title="Toggle heartbeat audio — press M"><span id="muteIcon" aria-hidden="true">🔇</span> Unmute</button>
         <button id="pauseButton" class="monitor-button" title="Pause or resume simulation — press Space">Pause</button>
         <button id="resetButton" class="monitor-button reset" title="Return to setup — press R">Reset</button>
       </div>
     </footer>
   </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
 </html>
